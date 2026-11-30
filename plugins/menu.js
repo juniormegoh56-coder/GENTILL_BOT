@@ -15,6 +15,8 @@ module.exports = {
 │  ${prefix}info — About this bot
 │  ${prefix}owner — Contact the owner
 │  ${prefix}mode — Show or switch mode (owner only)
+│  ${prefix}pause — Pause the bot in this chat (owner only)
+│  ${prefix}resume — Resume the bot in this chat (owner only)
 │
 ├─❍ *GROUP*
 │  ${prefix}tagall — Mention everyone in the group

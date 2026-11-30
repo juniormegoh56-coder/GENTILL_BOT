@@ -51,6 +51,46 @@ module.exports = [
     }
   },
   {
+    command: ['pause'],
+    description: 'Pause the bot in this chat so you can talk yourself (owner only)',
+    category: 'General',
+    async run(sock, msg, args, ctx) {
+      if (!ctx.isOwner) {
+        await sock.sendMessage(msg.key.remoteJid, { text: '❌ Only the owner can pause the bot.' }, { quoted: msg });
+        return;
+      }
+      const chatJid = msg.key.remoteJid;
+      if (ctx.isChatPaused(chatJid)) {
+        await sock.sendMessage(msg.key.remoteJid, { text: '⏸️ This chat is already paused. Send *.resume* to bring me back.' }, { quoted: msg });
+        return;
+      }
+      ctx.setChatPaused(chatJid, true);
+      await sock.sendMessage(msg.key.remoteJid, {
+        text: `⏸️ *Chat paused*\n\nI won't reply in this chat anymore — it's all yours now.\nSend *${ctx.prefix}resume* here when you want me back.`
+      }, { quoted: msg });
+    }
+  },
+  {
+    command: ['resume'],
+    description: 'Resume the bot in this chat after a pause (owner only)',
+    category: 'General',
+    async run(sock, msg, args, ctx) {
+      if (!ctx.isOwner) {
+        await sock.sendMessage(msg.key.remoteJid, { text: '❌ Only the owner can resume the bot.' }, { quoted: msg });
+        return;
+      }
+      const chatJid = msg.key.remoteJid;
+      if (!ctx.isChatPaused(chatJid)) {
+        await sock.sendMessage(msg.key.remoteJid, { text: '▶️ This chat is not paused — I am already replying here.' }, { quoted: msg });
+        return;
+      }
+      ctx.setChatPaused(chatJid, false);
+      await sock.sendMessage(msg.key.remoteJid, {
+        text: `▶️ *Chat resumed*\n\nI'm back — I'll reply in this chat again.`
+      }, { quoted: msg });
+    }
+  },
+  {
     command: ['mode'],
     description: 'Show or switch bot mode (owner only)',
     category: 'General',

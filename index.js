@@ -101,6 +101,18 @@ function setMode(mode) {
   console.log(`⚙️ Mode set to: ${currentMode}`);
 }
 
+// ---------------- Paused chats ----------------
+// The owner can pause the bot in one chat with .pause and bring it back
+// with .resume, so he can talk to that person himself without the bot
+// jumping in. Commands still work in a paused chat (that is how .resume
+// gets through). In-memory only: a bot restart clears paused chats.
+const pausedChats = new Set();
+function isChatPaused(jid) { return pausedChats.has(jid); }
+function setChatPaused(jid, paused) {
+  if (paused) pausedChats.add(jid); else pausedChats.delete(jid);
+  console.log(`⏸️ Chat ${paused ? 'paused' : 'resumed'}: ${jid}`);
+}
+
 // ---------------- Bot ----------------
 let sock = null;
 let reconnectTimer = null;
@@ -208,7 +220,7 @@ async function startBot() {
           try { await sock.sendPresenceUpdate('composing', remoteJid); } catch (e) { /* ignore */ }
         }
         try {
-          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid, isOwner, mode: currentMode, setMode });
+          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid, isOwner, mode: currentMode, setMode, isChatPaused, setChatPaused });
         } catch (e) {
           console.log(`❌ Command ${command} failed:`, e.message);
           try { await sock.sendMessage(remoteJid, { text: '❌ Something went wrong running that command.' }, { quoted: msg }); } catch (_) { /* ignore */ }
@@ -223,8 +235,10 @@ async function startBot() {
     // anyone who messages the inbox. The pattern fallback was removed
     // on Junior's request: the bot answers with Gemini AI only. If
     // the AI fails, it stays silent (the failure is logged) instead
-    // of sending a generic line.
+    // of sending a generic line. A paused chat gets no AI replies at
+    // all — the owner paused it with .pause to talk himself.
     if (!isGroup && remoteJid !== 'status@broadcast' && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
+      if (isChatPaused(remoteJid)) return;
       const reply = await aiChatReply(body, remoteJid);
       if (reply) {
         try {
@@ -240,6 +254,7 @@ async function startBot() {
     // ---- Simple auto-reply to greetings in groups ----
     // (owner-only in private mode, like commands)
     if (isGroup && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
+      if (isChatPaused(remoteJid)) return;
       if (currentMode === 'private' && !isOwner) return;
       const low = body.toLowerCase();
       if (['hi', 'hello', 'hey', 'hii', 'hello bot'].includes(low)) {
