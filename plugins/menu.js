@@ -14,6 +14,7 @@ module.exports = {
 │  ${prefix}alive — Bot status
 │  ${prefix}info — About this bot
 │  ${prefix}owner — Contact the owner
+│  ${prefix}mode — Show or switch mode (owner only)
 │
 ├─❍ *GROUP*
 │  ${prefix}tagall — Mention everyone in the group
