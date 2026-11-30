@@ -5,7 +5,7 @@ SESSION_ID: process.env.SESSION_ID || "",
 // Bot identity
 BOT_NAME: process.env.BOT_NAME || "GENTILL",
 PREFIX: process.env.PREFIX || ".",
-MODE: process.env.MODE || "public",
+MODE: process.env.MODE || "private", // "private": only the owner can use the bot. "public": everyone can.
 
 // Owner (your WhatsApp number, country code, no +)
 OWNER_NUMBER: process.env.OWNER_NUMBER || "2348030559356",

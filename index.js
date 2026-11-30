@@ -87,6 +87,19 @@ function participantId(p) {
   return typeof p === 'string' ? p : p?.id || '';
 }
 
+// ---------------- Mode: private = owner only, public = everyone ----------------
+// Starts from setting.js MODE (default "private"); the owner can switch it
+// live with the .mode command.
+let currentMode = (config.MODE || 'private').toLowerCase();
+function isOwnerJid(jid) {
+  if (!jid) return false;
+  return jid === ownerJid || jid.startsWith(OWNER_NUMBER + '@') || jid.startsWith(OWNER_NUMBER + ':');
+}
+function setMode(mode) {
+  currentMode = mode;
+  console.log(`⚙️ Mode set to: ${currentMode}`);
+}
+
 // ---------------- Bot ----------------
 let sock = null;
 let reconnectTimer = null;
@@ -152,6 +165,10 @@ async function startBot() {
 
     try { await stayOnline(); } catch (e) { /* ignore */ }
 
+    // ---- Private mode: only the owner can use the bot ----
+    const isOwner = isOwnerJid(sender) || !!msg.key.fromMe;
+    if (currentMode === 'private' && !isOwner) return;
+
     // View Once messages: detect and ask the sender to resend normally.
     // The bot never opens or saves view-once media.
     try { await handleViewOnce(sock, msg); } catch (e) { /* ignore */ }
@@ -174,7 +191,7 @@ async function startBot() {
           try { await sock.sendPresenceUpdate('composing', remoteJid); } catch (e) { /* ignore */ }
         }
         try {
-          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid });
+          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid, isOwner, mode: currentMode, setMode });
         } catch (e) {
           console.log(`❌ Command ${command} failed:`, e.message);
           try { await sock.sendMessage(remoteJid, { text: '❌ Something went wrong running that command.' }, { quoted: msg }); } catch (_) { /* ignore */ }

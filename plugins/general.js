@@ -49,5 +49,29 @@ module.exports = [
         text: `👑 *Owner:* ${ctx.ownerJid.split('@')[0]}\n\nwa.me/${ctx.ownerJid.split('@')[0]}`
       }, { quoted: msg });
     }
+  },
+  {
+    command: ['mode'],
+    description: 'Show or switch bot mode (owner only)',
+    category: 'General',
+    async run(sock, msg, args, ctx) {
+      if (!ctx.isOwner) {
+        await sock.sendMessage(msg.key.remoteJid, { text: '❌ Only the owner can change the mode.' }, { quoted: msg });
+        return;
+      }
+      const want = (args[0] || '').toLowerCase();
+      if (want === 'public' || want === 'private') {
+        ctx.setMode(want);
+        await sock.sendMessage(msg.key.remoteJid, {
+          text: want === 'private'
+            ? `🔒 *Private mode ON*\n\nOnly you can use ${ctx.botName} now. Other people\'s messages will be ignored.`
+            : `🌍 *Public mode ON*\n\nEveryone can use ${ctx.botName} now.`
+        }, { quoted: msg });
+        return;
+      }
+      await sock.sendMessage(msg.key.remoteJid, {
+        text: `⚙️ *Current mode:* ${ctx.mode}\n\n• *${ctx.prefix}mode private* — only you can use the bot\n• *${ctx.prefix}mode public* — everyone can use the bot`
+      }, { quoted: msg });
+    }
   }
 ];
