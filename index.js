@@ -17,6 +17,7 @@ const express = require('express');
 const config = require('./setting');
 const { handleViewOnce } = require('./lib/viewOnceHandler');
 const { chatReply } = require('./lib/chat');
+const { aiChatReply } = require('./lib/aiChat');
 
 const PREFIX = config.PREFIX || '.';
 const BOT_NAME = config.BOT_NAME || 'GENTILL';
@@ -221,8 +222,11 @@ async function startBot() {
     // ---- Human-like chat in the inbox: for everyone ----
     // Commands stay owner-only in private mode, but chatting works for
     // anyone who messages the inbox — that is the point of it.
+    // AI (Gemini, when a key is set) answers first; the built-in
+    // pattern chat is the fallback when there is no key or it fails.
     if (!isGroup && remoteJid !== 'status@broadcast' && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
-      const reply = chatReply(body, remoteJid);
+      let reply = await aiChatReply(body, remoteJid);
+      if (!reply) reply = chatReply(body, remoteJid);
       if (reply) {
         try {
           await sock.sendPresenceUpdate('composing', remoteJid);
