@@ -16,6 +16,7 @@ const P = require('pino');
 const express = require('express');
 const config = require('./setting');
 const { handleViewOnce } = require('./lib/viewOnceHandler');
+const { chatReply } = require('./lib/chat');
 
 const PREFIX = config.PREFIX || '.';
 const BOT_NAME = config.BOT_NAME || 'GENTILL';
@@ -118,6 +119,19 @@ async function startBot() {
 
   sock.ev.on('creds.update', saveCreds);
 
+  // ---- Track messages the bot itself sends, so their echoes back
+  // from WhatsApp are not answered (that would loop forever) ----
+  const sentMsgIds = new Set();
+  const rawSend = sock.sendMessage.bind(sock);
+  sock.sendMessage = async (...args) => {
+    const sent = await rawSend(...args);
+    if (sent && sent.key && sent.key.id) {
+      sentMsgIds.add(sent.key.id);
+      setTimeout(() => sentMsgIds.delete(sent.key.id), 10 * 60 * 1000);
+    }
+    return sent;
+  };
+
   // ---- Always online: set presence to available and refresh it ----
   const stayOnline = async () => {
     try { await sock.sendPresenceUpdate('available'); } catch (e) { /* socket not ready yet */ }
@@ -161,13 +175,15 @@ async function startBot() {
     const sender = msg.key.participant || msg.key.remoteJid;
     const body = getBody(msg);
 
+    // The bot's own sent message echoing back — never answer it.
+    if (msg.key && msg.key.id && sentMsgIds.has(msg.key.id)) return;
+
     console.log(`📩 Incoming: fromMe=${!!msg.key.fromMe} chat=${isGroup ? 'group' : 'inbox'} sender=${sender} body="${body.slice(0, 80)}"`);
 
     try { await stayOnline(); } catch (e) { /* ignore */ }
 
-    // ---- Private mode: only the owner can use the bot ----
+    // ---- Owner check (commands are owner-only in private mode) ----
     const isOwner = isOwnerJid(sender) || !!msg.key.fromMe;
-    if (currentMode === 'private' && !isOwner) return;
 
     // View Once messages: detect and ask the sender to resend normally.
     // The bot never opens or saves view-once media.
@@ -180,8 +196,9 @@ async function startBot() {
 
     if (!body) return;
 
-    // ---- Commands (work in groups and inbox, public mode) ----
+    // ---- Commands: in private mode only the owner can use them ----
     if (body.startsWith(PREFIX)) {
+      if (currentMode === 'private' && !isOwner) return;
       const [cmdName, ...args] = body.slice(PREFIX.length).trim().split(/\s+/);
       const command = (cmdName || '').toLowerCase();
       console.log(`🔍 Command: ${command} from ${sender} (${isGroup ? 'group' : 'inbox'})`);
@@ -201,8 +218,26 @@ async function startBot() {
       return;
     }
 
-    // ---- Simple auto-reply to greetings (groups and inbox) ----
-    if (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true) {
+    // ---- Human-like chat in the inbox: for everyone ----
+    // Commands stay owner-only in private mode, but chatting works for
+    // anyone who messages the inbox — that is the point of it.
+    if (!isGroup && remoteJid !== 'status@broadcast' && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
+      const reply = chatReply(body, remoteJid);
+      if (reply) {
+        try {
+          await sock.sendPresenceUpdate('composing', remoteJid);
+          await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
+          await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
+          await sock.sendPresenceUpdate('paused', remoteJid);
+        } catch (e) { /* ignore */ }
+      }
+      return;
+    }
+
+    // ---- Simple auto-reply to greetings in groups ----
+    // (owner-only in private mode, like commands)
+    if (isGroup && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
+      if (currentMode === 'private' && !isOwner) return;
       const low = body.toLowerCase();
       if (['hi', 'hello', 'hey', 'hii', 'hello bot'].includes(low)) {
         try {

@@ -23,7 +23,8 @@ module.exports = {
 ╰──────────────────────❍
 
 > 🤖 ${botName} is always online.
-> Works in groups and in your inbox.`;
+> Works in groups and in your inbox.
+> 💬 Just say hi — I chat like a human too.`;
     await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
   }
 };
