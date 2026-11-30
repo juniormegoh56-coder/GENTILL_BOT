@@ -1,0 +1,1 @@
+{"buildpacks":[{"url":"heroku/nodejs"}],"description":"GENTILL WhatsApp bot — replies in groups and inbox, always online","env":{"SESSION_ID":{"description":"WhatsApp session ID, must start with KIRA-MD~","required":true}},"formation":{"web":{"quantity":1,"size":"free"}},"name":"GENTILL-BOT"}

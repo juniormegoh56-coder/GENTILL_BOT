@@ -1,0 +1,228 @@
+// ============================================================
+// GENTILL — WhatsApp Bot
+// Replies in groups AND private inbox chats. Always online.
+// Session is restored from the SESSION_ID env var (KIRA-MD~ format).
+// ============================================================
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers
+} = require('@whiskeysockets/baileys');
+const fs = require('fs');
+const path = require('path');
+const P = require('pino');
+const express = require('express');
+const config = require('./setting');
+
+const PREFIX = config.PREFIX || '.';
+const BOT_NAME = config.BOT_NAME || 'GENTILL';
+const OWNER_NUMBER = (config.OWNER_NUMBER || '2348030559356').replace(/[^0-9]/g, '');
+const ownerJid = OWNER_NUMBER + '@s.whatsapp.net';
+
+// ---------------- Session handling (KIRA-MD~ format) ----------------
+const AUTH_DIR = path.join(__dirname, 'auth_info_baileys');
+const CREDS = path.join(AUTH_DIR, 'creds.json');
+
+if (!fs.existsSync(CREDS)) {
+  if (!config.SESSION_ID) {
+    console.log('❌ SESSION_ID missing');
+    process.exit(1);
+  }
+  const session = config.SESSION_ID.trim();
+  if (!session.includes('KIRA-MD~')) {
+    console.log('❌ Invalid KIRA-MD session format');
+    process.exit(1);
+  }
+  const decoded = Buffer.from(session.substring(7), 'base64').toString('utf8');
+  JSON.parse(decoded); // throws if the session is not valid JSON
+  fs.mkdirSync(AUTH_DIR, { recursive: true });
+  fs.writeFileSync(CREDS, decoded, { encoding: 'utf8' });
+  console.log('♻️ GENTILL session restored successfully');
+}
+
+// ---------------- Plugin loader ----------------
+const plugins = [];
+const PLUGIN_DIR = path.join(__dirname, 'plugins');
+if (fs.existsSync(PLUGIN_DIR)) {
+  for (const file of fs.readdirSync(PLUGIN_DIR).filter(f => f.endsWith('.js'))) {
+    try {
+      const loaded = require(path.join(PLUGIN_DIR, file));
+      const list = Array.isArray(loaded) ? loaded : [loaded];
+      for (const plugin of list) {
+        if (plugin && plugin.command) {
+          plugins.push(plugin);
+          console.log(`🔌 Loaded plugin: ${file} (${[].concat(plugin.command).join(', ')})`);
+        }
+      }
+    } catch (e) {
+      console.log(`⚠️ Failed to load plugin ${file}: ${e.message}`);
+    }
+  }
+}
+console.log(`✅ Plugins loaded: ${plugins.length}`);
+
+// ---------------- Web server (keeps the Render Web Service alive) ----------------
+const app = express();
+const port = process.env.PORT || 9090;
+app.get('/', (req, res) => res.send(`${BOT_NAME} Bot is running ✅`));
+app.get('/ping', (req, res) => res.json({ status: 'online', bot: BOT_NAME }));
+app.listen(port, '0.0.0.0', () => console.log(`🌐 Web server running on port ${port}`));
+
+// ---------------- Helpers ----------------
+function getBody(msg) {
+  const m = msg.message || {};
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    ''
+  ).trim();
+}
+
+function participantId(p) {
+  return typeof p === 'string' ? p : p?.id || '';
+}
+
+// ---------------- Bot ----------------
+let sock = null;
+let reconnectTimer = null;
+
+async function startBot() {
+  const { version } = await fetchLatestBaileysVersion();
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+
+  sock = makeWASocket({
+    version,
+    auth: state,
+    printQRInTerminal: false,
+    browser: Browsers.ubuntu('Chrome'),
+    logger: P({ level: 'silent' })
+  });
+
+  sock.ev.on('creds.update', saveCreds);
+
+  // ---- Always online: set presence to available and refresh it ----
+  const stayOnline = async () => {
+    try { await sock.sendPresenceUpdate('available'); } catch (e) { /* socket not ready yet */ }
+  };
+  const onlineTimer = setInterval(stayOnline, 60 * 1000);
+
+  sock.ev.on('connection.update', async (update) => {
+    const { connection, lastDisconnect } = update;
+    if (connection === 'open') {
+      console.log('✅ Bot connected to WhatsApp!');
+      await stayOnline();
+      // Tell the owner the bot is live (correct owner JID)
+      try {
+        await sock.sendMessage(ownerJid, {
+          text: `✅ *${BOT_NAME} CONNECTED SUCCESSFULLY*\n\n🤖 Bot is online and ready.\n📩 Send ${PREFIX}menu to see commands.`
+        });
+      } catch (e) {
+        console.log('⚠️ Could not send owner connection message:', e.message);
+      }
+    }
+    if (connection === 'close') {
+      clearInterval(onlineTimer);
+      const code = lastDisconnect?.error?.output?.statusCode;
+      console.log(`🔌 Connection closed (code ${code}). Reconnecting...`);
+      if (code === DisconnectReason.loggedOut || code === 401) {
+        console.log('❌ Logged out / session invalid. Set a fresh SESSION_ID and restart.');
+        return;
+      }
+      if (!reconnectTimer) {
+        reconnectTimer = setTimeout(() => { reconnectTimer = null; startBot(); }, 5000);
+      }
+    }
+  });
+
+  // ---- Incoming messages: groups AND private inbox ----
+  sock.ev.on('messages.upsert', async ({ messages }) => {
+    const msg = messages[0];
+    if (!msg || !msg.message) return;
+    const remoteJid = msg.key.remoteJid;
+    const isGroup = remoteJid.endsWith('@g.us');
+    const sender = msg.key.participant || msg.key.remoteJid;
+    const body = getBody(msg);
+
+    console.log(`📩 Incoming: fromMe=${!!msg.key.fromMe} chat=${isGroup ? 'group' : 'inbox'} sender=${sender} body="${body.slice(0, 80)}"`);
+
+    try { await stayOnline(); } catch (e) { /* ignore */ }
+
+    // Mark message as read
+    if (config.READ_MESSAGE === 'true' || config.READ_MESSAGE === true) {
+      try { await sock.readMessages([msg.key]); } catch (e) { /* ignore */ }
+    }
+
+    if (!body) return;
+
+    // ---- Commands (work in groups and inbox, public mode) ----
+    if (body.startsWith(PREFIX)) {
+      const [cmdName, ...args] = body.slice(PREFIX.length).trim().split(/\s+/);
+      const command = (cmdName || '').toLowerCase();
+      console.log(`🔍 Command: ${command} from ${sender} (${isGroup ? 'group' : 'inbox'})`);
+      const plugin = plugins.find(p => [].concat(p.command).map(c => c.toLowerCase()).includes(command));
+      if (plugin) {
+        if (config.AUTO_TYPING === 'true' || config.AUTO_TYPING === true) {
+          try { await sock.sendPresenceUpdate('composing', remoteJid); } catch (e) { /* ignore */ }
+        }
+        try {
+          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid });
+        } catch (e) {
+          console.log(`❌ Command ${command} failed:`, e.message);
+          try { await sock.sendMessage(remoteJid, { text: '❌ Something went wrong running that command.' }, { quoted: msg }); } catch (_) { /* ignore */ }
+        }
+        try { await sock.sendPresenceUpdate('paused', remoteJid); } catch (e) { /* ignore */ }
+      }
+      return;
+    }
+
+    // ---- Simple auto-reply to greetings (groups and inbox) ----
+    if (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true) {
+      const low = body.toLowerCase();
+      if (['hi', 'hello', 'hey', 'hii', 'hello bot'].includes(low)) {
+        try {
+          await sock.sendMessage(remoteJid, {
+            text: `👋 Hello! I am *${BOT_NAME}*.\nSend *${PREFIX}menu* to see what I can do.`
+          }, { quoted: msg });
+        } catch (e) { /* ignore */ }
+      }
+    }
+  });
+
+  // ---- Welcome / Goodbye in groups ----
+  sock.ev.on('group-participants.update', async (update) => {
+    try {
+      const groupJid = update.id;
+      const metadata = await sock.groupMetadata(groupJid).catch(() => null);
+      const groupName = metadata?.subject || 'this group';
+      const count = metadata?.participants?.length || '';
+      for (const raw of update.participants || []) {
+        const user = participantId(raw);
+        if (!user) continue;
+        const mention = user.split('@')[0];
+        if (update.action === 'add' && (config.SEND_WELCOME === 'true' || config.SEND_WELCOME === true)) {
+          await sock.sendMessage(groupJid, {
+            text: `👋 Welcome @${mention} to *${groupName}*!\nMembers: ${count}\n\nSend *${PREFIX}menu* to see what ${BOT_NAME} can do.`,
+            mentions: [user]
+          });
+        }
+        if (update.action === 'remove' && (config.GOODBYE === 'true' || config.GOODBYE === true)) {
+          await sock.sendMessage(groupJid, {
+            text: `👋 @${mention} left *${groupName}*.\nWe'll miss you!`,
+            mentions: [user]
+          });
+        }
+      }
+    } catch (e) {
+      console.log('⚠️ Welcome/Goodbye error:', e.message);
+    }
+  });
+}
+
+startBot().catch(err => {
+  console.error('❌ Failed to start bot:', err);
+  process.exit(1);
+});
