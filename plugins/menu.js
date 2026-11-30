@@ -26,7 +26,8 @@ module.exports = {
 
 > 🤖 ${botName} is always online.
 > Works in groups and in your inbox.
-> 💬 Just say hi — I chat like a human too.`;
+> 💬 Just say hi — I chat like a human too.
+> 📩 Say "tell Junior ..." and I'll pass your message to him.`;
     await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
   }
 };
