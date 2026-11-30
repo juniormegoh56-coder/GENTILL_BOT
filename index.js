@@ -16,7 +16,6 @@ const P = require('pino');
 const express = require('express');
 const config = require('./setting');
 const { handleViewOnce } = require('./lib/viewOnceHandler');
-const { chatReply } = require('./lib/chat');
 const { aiChatReply } = require('./lib/aiChat');
 
 const PREFIX = config.PREFIX || '.';
@@ -219,14 +218,14 @@ async function startBot() {
       return;
     }
 
-    // ---- Human-like chat in the inbox: for everyone ----
+    // ---- Human-like chat in the inbox: AI only ----
     // Commands stay owner-only in private mode, but chatting works for
-    // anyone who messages the inbox — that is the point of it.
-    // AI (Gemini, when a key is set) answers first; the built-in
-    // pattern chat is the fallback when there is no key or it fails.
+    // anyone who messages the inbox. The pattern fallback was removed
+    // on Junior's request: the bot answers with Gemini AI only. If
+    // the AI fails, it stays silent (the failure is logged) instead
+    // of sending a generic line.
     if (!isGroup && remoteJid !== 'status@broadcast' && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
-      let reply = await aiChatReply(body, remoteJid);
-      if (!reply) reply = chatReply(body, remoteJid);
+      const reply = await aiChatReply(body, remoteJid);
       if (reply) {
         try {
           await sock.sendPresenceUpdate('composing', remoteJid);
