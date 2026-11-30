@@ -15,6 +15,7 @@ const path = require('path');
 const P = require('pino');
 const express = require('express');
 const config = require('./setting');
+const { handleViewOnce } = require('./lib/viewOnceHandler');
 
 const PREFIX = config.PREFIX || '.';
 const BOT_NAME = config.BOT_NAME || 'GENTILL';
@@ -150,6 +151,10 @@ async function startBot() {
     console.log(`📩 Incoming: fromMe=${!!msg.key.fromMe} chat=${isGroup ? 'group' : 'inbox'} sender=${sender} body="${body.slice(0, 80)}"`);
 
     try { await stayOnline(); } catch (e) { /* ignore */ }
+
+    // View Once messages: detect and ask the sender to resend normally.
+    // The bot never opens or saves view-once media.
+    try { await handleViewOnce(sock, msg); } catch (e) { /* ignore */ }
 
     // Mark message as read
     if (config.READ_MESSAGE === 'true' || config.READ_MESSAGE === true) {
