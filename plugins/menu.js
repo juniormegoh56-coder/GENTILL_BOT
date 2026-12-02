@@ -1,4 +1,6 @@
-// .menu — lists every command the bot has
+// .menu — lists every command the bot has (with the menu picture)
+const menuImageBase64 = require('../assets/menuImage.js');
+
 module.exports = {
   command: ['menu', 'help', 'commands'],
   description: 'Show the command menu',
@@ -28,6 +30,13 @@ module.exports = {
 > Works in groups and in your inbox.
 > 💬 Just say hi — I chat like a human too.
 > 📩 Say "tell Junior ..." and I'll pass your message to him.`;
-    await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
+    // Send the menu picture with the menu as its caption.
+    // If the picture cannot be loaded, fall back to text only so .menu never breaks.
+    try {
+      const img = Buffer.from(menuImageBase64, 'base64');
+      await sock.sendMessage(msg.key.remoteJid, { image: img, caption: text }, { quoted: msg });
+    } catch (e) {
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
+    }
   }
 };
