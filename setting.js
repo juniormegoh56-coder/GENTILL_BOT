@@ -9,7 +9,7 @@ MODE: process.env.MODE || "private", // "private": only the owner can use the bo
 
 // Owner (your WhatsApp number, country code, no +)
 OWNER_NUMBER: process.env.OWNER_NUMBER || "2348030559356",
-OWNER_NAME: process.env.OWNER_NAME || "Junior",
+OWNER_NAME: process.env.OWNER_NAME || "☠️BEOWULF☠️",
 
 // Behaviour
 ALWAYS_ONLINE: process.env.ALWAYS_ONLINE || "true",

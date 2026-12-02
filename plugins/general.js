@@ -36,7 +36,7 @@ module.exports = [
     category: 'General',
     async run(sock, msg, args, ctx) {
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `🤖 *${ctx.botName}*\n\n• WhatsApp bot built with Baileys\n• Replies in groups and private chats\n• Always online\n• Prefix: ${ctx.prefix}\n• Owner: ${ctx.ownerJid.split('@')[0]}\n\nSend *${ctx.prefix}menu* to see commands.`
+        text: `🤖 *${ctx.botName}*\n\n• WhatsApp bot built with Baileys\n• Replies in groups and private chats\n• Always online\n• Prefix: ${ctx.prefix}\n• Owner: ${ctx.ownerName || '☠️BEOWULF☠️'} (${ctx.ownerJid.split('@')[0]})\n\nSend *${ctx.prefix}menu* to see commands.`
       }, { quoted: msg });
     }
   },
@@ -46,7 +46,7 @@ module.exports = [
     category: 'General',
     async run(sock, msg, args, ctx) {
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `👑 *Owner:* ${ctx.ownerJid.split('@')[0]}\n\nwa.me/${ctx.ownerJid.split('@')[0]}`
+        text: `👑 *Owner:* ${ctx.ownerName || '☠️BEOWULF☠️'}\n📱 Number: ${ctx.ownerJid.split('@')[0]}\n\nwa.me/${ctx.ownerJid.split('@')[0]}`
       }, { quoted: msg });
     }
   },

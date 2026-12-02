@@ -19,10 +19,12 @@ const { handleViewOnce } = require('./lib/viewOnceHandler');
 const { aiChatReply } = require('./lib/aiChat');
 const groupToggles = require('./lib/groupToggles');
 const antiprotect = require('./plugins/antiprotect');
+const downloadPlugins = require('./plugins/download');
 
 const PREFIX = config.PREFIX || '.';
 const BOT_NAME = config.BOT_NAME || 'GENTILL';
 const OWNER_NUMBER = (config.OWNER_NUMBER || '2348030559356').replace(/[^0-9]/g, '');
+const OWNER_NAME = config.OWNER_NAME || '☠️BEOWULF☠️';
 const ownerJid = OWNER_NUMBER + '@s.whatsapp.net';
 
 // ---------------- Session handling (KIRA-MD~ format) ----------------
@@ -218,6 +220,18 @@ async function startBot() {
       if (await antiprotect.checkAntiprotect(sock, msg, { body, isGroup, sender, isOwner, prefix: PREFIX })) return;
     } catch (e) { console.log('⚠️ Antiprotect check failed:', e.message); }
 
+    // ---- Auto-download: paste a media link and the bot downloads it ----
+    // Only for plain messages (never commands, never the bot's own
+    // messages). Runs after the anti-link check, so a supported media
+    // link in a group with anti-link ON is downloaded, not deleted.
+    // If the link was handled, stop processing the message.
+    if (!body.startsWith(PREFIX) && !msg.key.fromMe) {
+      try {
+        const url = downloadPlugins.extractFirstUrl(body);
+        if (url && await downloadPlugins.handleAutoDownload(sock, msg, url, { isGroup, sender, isOwner, prefix: PREFIX })) return;
+      } catch (e) { console.log('⚠️ Auto-download failed:', e.message); }
+    }
+
     // ---- Commands: in private mode only the owner can use them ----
     if (body.startsWith(PREFIX)) {
       if (currentMode === 'private' && !isOwner) return;
@@ -230,7 +244,7 @@ async function startBot() {
           try { await sock.sendPresenceUpdate('composing', remoteJid); } catch (e) { /* ignore */ }
         }
         try {
-          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid, isOwner, mode: currentMode, setMode, isChatPaused, setChatPaused });
+          await plugin.run(sock, msg, args, { prefix: PREFIX, botName: BOT_NAME, isGroup, sender, ownerJid, ownerName: OWNER_NAME, ownerNumber: OWNER_NUMBER, isOwner, mode: currentMode, setMode, isChatPaused, setChatPaused });
         } catch (e) {
           console.log(`❌ Command ${command} failed:`, e.message);
           try { await sock.sendMessage(remoteJid, { text: '❌ Something went wrong running that command.' }, { quoted: msg }); } catch (_) { /* ignore */ }
