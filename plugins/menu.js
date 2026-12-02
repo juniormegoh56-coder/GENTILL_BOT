@@ -20,9 +20,36 @@ module.exports = {
 │  ${prefix}pause — Pause the bot in this chat (owner only)
 │  ${prefix}resume — Resume the bot in this chat (owner only)
 │
+├─❍ *AI*
+│  ${prefix}ai <question> — Ask the AI
+│  ${prefix}models — List the AI models the bot tries
+│
+├─❍ *DOWNLOAD*
+│  ${prefix}tiktok <url> — Download a TikTok video
+│  ${prefix}ig <url> — Instagram download (not supported)
+│  ${prefix}fb <url> — Facebook download (not supported)
+│  ${prefix}yt <url> — YouTube video info (download not supported)
+│  ${prefix}audiomack <url> — Audiomack download (not supported)
+│  ${prefix}applemusic <url> — Apple Music track preview
+│  ${prefix}mediafire <url> — MediaFire direct link
+│  ${prefix}gdrive <url> — Google Drive direct link
+│
+├─❍ *MEDIA*
+│  ${prefix}sticker — Reply to a photo to make a sticker
+│  ${prefix}toimg — Reply to a sticker to get the photo back
+│  ${prefix}mediainfo — Reply to media to see its details
+│
+├─❍ *SEARCH*
+│  ${prefix}search <query> — Search the web
+│  ${prefix}google <query> — Same as .search
+│
 ├─❍ *GROUP*
 │  ${prefix}tagall — Mention everyone in the group
 │  ${prefix}groupinfo — Info about this group
+│  ${prefix}welcome on|off — Welcome message when someone joins (admins)
+│  ${prefix}goodbye on|off — Goodbye message when someone leaves (admins)
+│  ${prefix}antilink on|off — Delete links from non-admins (admins)
+│  ${prefix}antistatus on|off — Delete status shares (admins)
 │
 ╰──────────────────────❍
 

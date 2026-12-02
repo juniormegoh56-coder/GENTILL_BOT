@@ -17,6 +17,8 @@ const express = require('express');
 const config = require('./setting');
 const { handleViewOnce } = require('./lib/viewOnceHandler');
 const { aiChatReply } = require('./lib/aiChat');
+const groupToggles = require('./lib/groupToggles');
+const antiprotect = require('./plugins/antiprotect');
 
 const PREFIX = config.PREFIX || '.';
 const BOT_NAME = config.BOT_NAME || 'GENTILL';
@@ -208,6 +210,14 @@ async function startBot() {
 
     if (!body) return;
 
+    // ---- Group protection: delete links / status shares from non-admins ----
+    // Only in groups where .antilink / .antistatus is ON. Never deletes the
+    // owner's, admins' or the bot's own messages, and never deletes bot
+    // commands. If a message was deleted, stop processing it.
+    try {
+      if (await antiprotect.checkAntiprotect(sock, msg, { body, isGroup, sender, isOwner, prefix: PREFIX })) return;
+    } catch (e) { console.log('⚠️ Antiprotect check failed:', e.message); }
+
     // ---- Commands: in private mode only the owner can use them ----
     if (body.startsWith(PREFIX)) {
       if (currentMode === 'private' && !isOwner) return;
@@ -303,13 +313,13 @@ async function startBot() {
         const user = participantId(raw);
         if (!user) continue;
         const mention = user.split('@')[0];
-        if (update.action === 'add' && (config.SEND_WELCOME === 'true' || config.SEND_WELCOME === true)) {
+        if (update.action === 'add' && groupToggles.isWelcomeOn(groupJid, config.SEND_WELCOME === 'true' || config.SEND_WELCOME === true)) {
           await sock.sendMessage(groupJid, {
             text: `👋 Welcome @${mention} to *${groupName}*!\nMembers: ${count}\n\nSend *${PREFIX}menu* to see what ${BOT_NAME} can do.`,
             mentions: [user]
           });
         }
-        if (update.action === 'remove' && (config.GOODBYE === 'true' || config.GOODBYE === true)) {
+        if (update.action === 'remove' && groupToggles.isGoodbyeOn(groupJid, config.GOODBYE === 'true' || config.GOODBYE === true)) {
           await sock.sendMessage(groupJid, {
             text: `👋 @${mention} left *${groupName}*.\nWe'll miss you!`,
             mentions: [user]
