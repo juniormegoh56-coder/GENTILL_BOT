@@ -264,12 +264,14 @@ async function startBot() {
     if (!isGroup && remoteJid !== 'status@broadcast' && (config.AUTO_REPLY === 'true' || config.AUTO_REPLY === true)) {
       if (isChatPaused(remoteJid)) return;
 
-      // ---- Relay: "tell Junior ..." -> forward it to the owner ----
+      // ---- Relay: "tell ☠️BEOWULF☠️ ..." -> forward it to the owner ----
       // Anyone chatting with the bot can ask it to pass a message to
-      // Junior. The bot sends it to the owner's number (2348030559356)
+      // ☠️BEOWULF☠️. The bot sends it to the owner's number (2348030559356)
       // and confirms to the sender. Works for everyone, not just the
-      // owner, because reaching Junior is the whole point of it.
-      const relayMatch = body.match(/^(?:tell|message|pass(?: a message)? to)\s+(?:junior|my owner|the owner|beowulf)\b\s*[:,\-]?\s*(.+)$/i);
+      // owner, because reaching ☠️BEOWULF☠️ is the whole point of it.
+      // Strip emoji/symbols so "tell ☠️BEOWULF☠️ ..." matches like "tell Beowulf ...".
+      const relayBody = body.replace(/[^\p{L}\p{N}\s.,!?':;\-]/gu, '').replace(/\s+/g, ' ').trim();
+      const relayMatch = relayBody.match(/^(?:tell|message|pass(?: a message)? to)\s+(?:junior|my owner|the owner|beowulf)\b\s*[:,\-]?\s*(.+)$/i);
       if (relayMatch) {
         let relayText = (relayMatch[1] || '').trim().replace(/^that\s+/i, '');
         if (relayText) {
@@ -279,7 +281,7 @@ async function startBot() {
               text: `💬 *Message for you from ${from}:*\n\n${relayText}\n\n— sent via ${BOT_NAME}`
             });
             await sock.sendMessage(remoteJid, {
-              text: `✅ Done — I told Junior: "${relayText}"`
+              text: `✅ Done — I told ☠️BEOWULF☠️: "${relayText}"`
             }, { quoted: msg });
           } catch (e) {
             console.log('⚠️ Relay failed:', e.message);
